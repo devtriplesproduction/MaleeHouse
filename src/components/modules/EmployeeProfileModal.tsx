@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   X, Loader2, Lock, Calendar, Upload, FileText,
   Trash2, IndianRupee,
-  Clock, UserCheck, Eye, EyeOff, Download, Shield, Save, Camera, AlertCircle, TrendingUp
+  Clock, UserCheck, Eye, EyeOff, Download, Shield, Save, Camera, AlertCircle, TrendingUp, ExternalLink
 } from "lucide-react";
 import { Select, SelectItem } from '@/components/ui/select';
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +41,72 @@ const AVATARS = [
   "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=100&q=80",
   "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=100&q=80",
 ];
+
+import { PdfCanvasViewer } from "./PdfCanvasViewer";
+
+function DocPreviewContent({ doc }: { doc: any }) {
+  const rawUrl =
+    doc.url ||
+    doc.file_url ||
+    doc.file_path ||
+    doc.path ||
+    doc.link ||
+    doc.publicUrl ||
+    doc.src ||
+    doc.source ||
+    doc.file ||
+    "";
+
+  const fileName = (doc.name || doc.label || "").toLowerCase();
+  const isImg =
+    rawUrl.startsWith("data:image") ||
+    rawUrl.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ||
+    fileName.match(/\.(jpeg|jpg|gif|png|webp)$/i);
+  const isPdf =
+    rawUrl.startsWith("data:application/pdf") ||
+    rawUrl.match(/\.pdf($|\?)/i) ||
+    fileName.endsWith(".pdf");
+
+  const downloadName = (() => {
+    let base = doc.label || doc.name || "document";
+    if (isPdf && !base.toLowerCase().endsWith(".pdf")) {
+      base += ".pdf";
+    }
+    return base;
+  })();
+
+  if (isImg) {
+    return (
+      <div className="w-full h-[70vh] bg-slate-50/50 dark:bg-black/20 flex items-center justify-center p-4">
+        <img
+          src={rawUrl}
+          alt={doc.label || doc.name}
+          className="max-w-full max-h-full object-contain rounded-lg"
+        />
+      </div>
+    );
+  }
+
+  if (isPdf) {
+    return <PdfCanvasViewer dataUrl={rawUrl} docTitle={downloadName} />;
+  }
+
+  return (
+    <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+      <FileText className="w-12 h-12 mb-3" />
+      <p className="text-sm font-semibold mb-4">Preview not available for this file type.</p>
+      <a
+        href={rawUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        download={downloadName}
+        className="px-4 py-2 bg-indigo-50 text-indigo-600 rounded-lg font-medium text-sm hover:bg-indigo-100 transition-colors"
+      >
+        Download File
+      </a>
+    </div>
+  );
+}
 
 export function EmployeeProfileModal({ isOpen, onClose, employee, existingUsers = [], onSuccess }: EmployeeProfileModalProps) {
   const [activeTab, setActiveTab] = useState<"personal" | "professional" | "documents" | "salary" | "security">("personal");
@@ -821,7 +887,14 @@ export function EmployeeProfileModal({ isOpen, onClose, employee, existingUsers 
                                 </button>
                                 <a
                                   href={u}
-                                  download={doc.label || doc.name || "document"}
+                                  download={(() => {
+                                    let base = doc.label || doc.name || "document";
+                                    const isPdfDoc = u.startsWith('data:application/pdf') || (doc.name && doc.name.toLowerCase().endsWith('.pdf'));
+                                    if (isPdfDoc && !base.toLowerCase().endsWith('.pdf')) {
+                                      base += '.pdf';
+                                    }
+                                    return base;
+                                  })()}
                                   target="_blank"
                                   rel="noreferrer noopener"
                                   className="p-2.5 bg-slate-50 dark:bg-white/5 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-xl transition-all flex items-center justify-center"
@@ -895,31 +968,7 @@ export function EmployeeProfileModal({ isOpen, onClose, employee, existingUsers 
                   </button>
                 </div>
                 <div className="flex-1 overflow-auto">
-                  {(() => {
-                    const u = previewDoc.url || previewDoc.file_url || previewDoc.file_path || previewDoc.path || previewDoc.link || previewDoc.publicUrl || previewDoc.src || previewDoc.source || previewDoc.file || '';
-                    const isImg = u.startsWith('data:image') || u.match(/\.(jpeg|jpg|gif|png|webp)$/i);
-                    const isPdf = u.startsWith('data:application/pdf') || u.match(/\.pdf$/i);
-
-                    if (isImg) {
-                      return (
-                        <div className="w-full h-[70vh] bg-slate-50/50 dark:bg-black/20 flex items-center justify-center p-4">
-                          <img src={u} alt={previewDoc.label || previewDoc.name} className="max-w-full max-h-full object-contain rounded-lg" />
-                        </div>
-                      );
-                    } else if (isPdf) {
-                      return <iframe src={u} className="w-full h-[70vh] border-0" title={previewDoc.label || previewDoc.name} />;
-                    } else {
-                      return (
-                        <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-                          <FileText className="w-12 h-12 mb-3" />
-                          <p className="text-sm font-semibold mb-4">Preview not available for this file type.</p>
-                          <a href={u} target="_blank" rel="noopener noreferrer" className="px-4 py-2 bg-indigo-50 text-indigo-600 rounded-lg font-medium text-sm hover:bg-indigo-100 transition-colors">
-                            Download File
-                          </a>
-                        </div>
-                      );
-                    }
-                  })()}
+                  <DocPreviewContent doc={previewDoc} />
                 </div>
               </div>
             </div>

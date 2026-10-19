@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectItem } from "@/components/ui/select";
 import { FormSelect } from "@/components/ui/FormSelect";
 import { PremiumDatePicker } from "@/components/ui/PremiumDatePicker";
+import { PdfCanvasViewer } from "./PdfCanvasViewer";
 
 interface OnboardUserModalProps {
   isOpen: boolean;
@@ -1024,10 +1025,8 @@ export function OnboardUserModal({ isOpen, onClose, existingUsers = [], onSucces
             <div className="flex-1 overflow-auto">
               {previewDoc.url?.startsWith('data:image') ? (
                 <img src={previewDoc.url} alt={previewDoc.label || previewDoc.name} className="w-full h-auto object-contain" />
-              ) : previewDoc.url?.startsWith('data:application/pdf') ? (
-                <object data={previewDoc.blobUrl || previewDoc.url} type="application/pdf" className="w-full h-[70vh]">
-                  <p className="text-center p-4">Unable to display PDF file. <a href={previewDoc.blobUrl || previewDoc.url} target="_blank" rel="noreferrer" className="text-indigo-500 underline">Download instead</a></p>
-                </object>
+              ) : (previewDoc.url?.startsWith('data:application/pdf') || (previewDoc.name && previewDoc.name.toLowerCase().endsWith('.pdf'))) ? (
+                <PdfCanvasViewer dataUrl={previewDoc.blobUrl || previewDoc.url} docTitle={previewDoc.label || previewDoc.name} />
               ) : (
                 <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                   <FileText className="w-12 h-12 mb-3" />
