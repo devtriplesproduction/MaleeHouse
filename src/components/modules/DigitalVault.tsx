@@ -163,38 +163,54 @@ export function DigitalVault({ projectId, files, userRole }: DigitalVaultProps) 
 
   // Handle file uploads (General and Control Points)
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>, targetCategory: string) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+    const selectedFiles = Array.from(event.target.files || []);
+    if (selectedFiles.length === 0) return;
 
     setIsUploading(true);
     setUploadProgress(10);
     setUploadError('');
 
     try {
-      setUploadProgress(30);
-      const uploadResult = await uploadProjectFile(file, projectId);
-      setUploadProgress(70);
+      const newlyRegistered: any[] = [];
+      const total = selectedFiles.length;
 
-      const registerResult = await registerFileAction({
-        project_id: projectId,
-        category: targetCategory as any,
-        file_name: uploadResult.fileName,
-        file_url: uploadResult.publicUrl,
-        mime_type: uploadResult.mimeType,
-        file_size: uploadResult.fileSize,
-        storage_bucket: 'project-assets',
-      });
+      for (let i = 0; i < total; i++) {
+        const file = selectedFiles[i];
+        setUploadProgress(Math.round(10 + ((i + 0.5) / total) * 80));
+        const uploadResult = await uploadProjectFile(file, projectId);
 
-      if (!registerResult.success) {
-        throw new Error(registerResult.error || 'Failed to register file in vault database');
+        const registerResult = await registerFileAction({
+          project_id: projectId,
+          category: targetCategory as any,
+          file_name: uploadResult.fileName,
+          file_url: uploadResult.publicUrl,
+          mime_type: uploadResult.mimeType,
+          file_size: uploadResult.fileSize,
+          storage_bucket: 'project-assets',
+        });
+
+        if (!registerResult.success) {
+          throw new Error(registerResult.error || `Failed to register ${file.name} in vault database`);
+        }
+
+        if (registerResult.data) {
+          newlyRegistered.push(registerResult.data);
+        }
+        setUploadProgress(Math.round(10 + ((i + 1) / total) * 80));
       }
 
       setUploadProgress(100);
       toast({
         title: 'Upload Successful',
-        description: `"${file.name}" has been synchronized with the Digital Vault.`,
+        description: total === 1
+          ? `"${selectedFiles[0].name}" has been synchronized with the Digital Vault.`
+          : `${total} files have been synchronized with the Digital Vault.`,
         variant: 'success'
       });
+
+      if (newlyRegistered.length > 0) {
+        setLocalFiles(prev => [...newlyRegistered, ...prev]);
+      }
 
       setTimeout(() => {
         setIsUploading(false);
@@ -211,6 +227,8 @@ export function DigitalVault({ projectId, files, userRole }: DigitalVaultProps) 
         description: err.message || 'File upload failed.',
         variant: 'error'
       });
+    } finally {
+      event.target.value = '';
     }
   };
 
@@ -350,6 +368,7 @@ export function DigitalVault({ projectId, files, userRole }: DigitalVaultProps) 
                         <input 
                           type="file" 
                           accept="image/*" 
+                          multiple
                           className="hidden" 
                           onChange={(e) => handleUpload(e, 'control_point_image')}
                           disabled={isUploading}
@@ -414,6 +433,7 @@ export function DigitalVault({ projectId, files, userRole }: DigitalVaultProps) 
                         <input 
                           type="file" 
                           accept=".csv,text/csv" 
+                          multiple
                           className="hidden" 
                           onChange={(e) => handleUpload(e, 'control_point_csv')}
                           disabled={isUploading}
@@ -457,9 +477,10 @@ export function DigitalVault({ projectId, files, userRole }: DigitalVaultProps) 
               <p className="text-xs text-slate-400 mt-1">Select blueprints, data, drawings, or reports</p>
             </div>
             <label className="px-4 py-2 rounded-xl bg-slate-800 dark:bg-white/5 hover:bg-slate-700 dark:hover:bg-white/10 text-xs font-bold text-white dark:text-slate-200 transition-all flex items-center gap-1.5 cursor-pointer border border-transparent dark:border-white/10">
-              Choose File
+              Choose Files
               <input 
                 type="file" 
+                multiple
                 className="hidden" 
                 onChange={(e) => {
                   const catMap: Record<VaultTab, string> = {

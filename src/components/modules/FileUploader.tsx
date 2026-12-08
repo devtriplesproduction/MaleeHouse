@@ -19,10 +19,11 @@ interface FileUploaderProps {
 export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [category, setCategory] = useState<'quotation' | 'receipt' | 'requirements' | 'prototype' | 'survey_data' | 'final_file'>('requirements');
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [uploadProgressText, setUploadProgressText] = useState('');
   const [status, setStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -30,73 +31,89 @@ export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProp
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
-    const droppedFile = e.dataTransfer.files[0];
-    if (droppedFile) setFile(droppedFile);
+    const droppedFiles = Array.from(e.dataTransfer.files || []);
+    if (droppedFiles.length > 0) {
+      setFiles((prev) => [...prev, ...droppedFiles]);
+    }
   }, []);
 
   const onFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    if (selectedFile) setFile(selectedFile);
+    const selectedFiles = Array.from(e.target.files || []);
+    if (selectedFiles.length > 0) {
+      setFiles((prev) => [...prev, ...selectedFiles]);
+    }
+    e.target.value = '';
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleUpload = async () => {
-    if (!file) return;
+    if (files.length === 0) return;
 
-    const uploadId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15);
     setIsUploading(true);
     setStatus('uploading');
-    setProgress(10);
-    
-    // Register in global monitor
-    startUpload(uploadId, file.name);
-    updateProgress(uploadId, 10);
+    setProgress(5);
+    setUploadProgressText(`Uploading 1 of ${files.length}...`);
 
     try {
-      // 1. Upload to Supabase Storage
-      const uploadResult = await uploadProjectFile(file, projectId);
-      setProgress(70);
-      updateProgress(uploadId, 70);
+      const total = files.length;
+      for (let i = 0; i < total; i++) {
+        const file = files[i];
+        setUploadProgressText(`Uploading ${i + 1} of ${total}: ${file.name}`);
+        const uploadId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15);
+        
+        startUpload(uploadId, file.name);
+        updateProgress(uploadId, 20);
 
-      // 2. Register metadata in database
-      const registerResult = await registerFileAction({
-        project_id: projectId,
-        category,
-        file_name: uploadResult.fileName,
-        file_url: uploadResult.publicUrl,
-        mime_type: uploadResult.mimeType,
-        file_size: uploadResult.fileSize,
-        storage_bucket: 'project-assets',
-      });
+        const uploadResult = await uploadProjectFile(file, projectId);
+        updateProgress(uploadId, 70);
 
-      if (!registerResult.success) throw new Error(registerResult.error);
+        const registerResult = await registerFileAction({
+          project_id: projectId,
+          category,
+          file_name: uploadResult.fileName,
+          file_url: uploadResult.publicUrl,
+          mime_type: uploadResult.mimeType,
+          file_size: uploadResult.fileSize,
+          storage_bucket: 'project-assets',
+        });
 
-      setProgress(100);
-      updateProgress(uploadId, 100);
-      completeUpload(uploadId);
-      
+        if (!registerResult.success) {
+          throw new Error(registerResult.error || `Failed to register "${file.name}"`);
+        }
+
+        updateProgress(uploadId, 100);
+        completeUpload(uploadId);
+        setProgress(Math.round(((i + 1) / total) * 100));
+      }
+
       setStatus('success');
       toast({
-        title: "Resource uploaded successfully",
-        description: `${file.name} is now available in project assets.`,
+        title: "Resources uploaded successfully",
+        description: files.length === 1 
+          ? `${files[0].name} is now available in project assets.`
+          : `${files.length} files are now available in project assets.`,
         variant: "success"
       });
-      
+
       setTimeout(() => {
         onOpenChange(false);
-        setFile(null);
+        setFiles([]);
         setStatus('idle');
         setProgress(0);
+        setUploadProgressText('');
         router.refresh();
       }, 1000);
 
     } catch (error: any) {
       console.error('Upload failed:', error);
       setStatus('error');
-      setErrorMessage(error.message || 'Failed to upload file.');
-      failUpload(uploadId);
+      setErrorMessage(error.message || 'Failed to upload files.');
       toast({
         title: "Upload Interrupted",
-        description: error.message || "Failed to synchronize file with storage network.",
+        description: error.message || "Failed to synchronize files with storage network.",
         variant: "error"
       });
     } finally {
@@ -104,11 +121,13 @@ export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProp
     }
   };
 
+  const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Upload Project File</DialogTitle>
+          <DialogTitle>Upload Project Files</DialogTitle>
         </DialogHeader>
 
         <div className="p-6 space-y-6">
@@ -130,8 +149,8 @@ export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProp
             </select>
           </div>
 
-          {/* Drag and Drop Zone */}
-          {!file ? (
+          {/* Drag and Drop Zone / Selected Files */}
+          {files.length === 0 ? (
             <div 
               onDragOver={(e) => e.preventDefault()}
               onDrop={onDrop}
@@ -141,6 +160,7 @@ export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProp
               <input 
                 id="file-input"
                 type="file" 
+                multiple
                 className="hidden" 
                 accept=".pdf,image/*,.csv,text/csv,.kml,.dwg"
                 onChange={onFileSelect}
@@ -149,24 +169,65 @@ export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProp
                 <Upload className="w-6 h-6" />
               </div>
               <p className="text-sm font-medium">Drag & drop or click to upload</p>
-              <p className="text-xs text-gray-500 text-center">Support for Blueprints, PDF, Images, CSV, KML, and DWG</p>
+              <p className="text-xs text-gray-500 text-center">Support for Blueprints, PDF, Images, CSV, KML, and DWG (Multiple files supported)</p>
             </div>
           ) : (
-            <div className="glass-card p-4 border-white/10 flex items-center justify-between animate-in zoom-in-95 duration-200">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 bg-white/5 rounded-lg">
-                  <FileIcon className="w-5 h-5 text-gray-400" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate max-w-[180px]">{file.name}</p>
-                  <p className="text-xs text-gray-500">{(file.size / 1024).toFixed(2)} KB</p>
-                </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs text-gray-400 px-1">
+                <span>{files.length} {files.length === 1 ? 'file' : 'files'} selected ({(totalBytes / 1024).toFixed(1)} KB)</span>
+                {!isUploading && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => document.getElementById('file-input')?.click()}
+                      className="text-indigo-400 hover:text-indigo-300 font-medium"
+                    >
+                      + Add more
+                    </button>
+                    <span className="text-gray-600">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setFiles([])}
+                      className="text-red-400 hover:text-red-300 font-medium"
+                    >
+                      Clear all
+                    </button>
+                  </div>
+                )}
               </div>
-              {!isUploading && (
-                <button onClick={() => setFile(null)} className="p-1 hover:bg-white/10 rounded-full transition-all">
-                  <X className="w-4 h-4 text-gray-500" />
-                </button>
-              )}
+              <div className="max-h-52 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+                {files.map((fileItem, idx) => (
+                  <div key={`${fileItem.name}-${idx}`} className="glass-card p-3 border-white/10 flex items-center justify-between animate-in zoom-in-95 duration-200">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 bg-white/5 rounded-lg shrink-0">
+                        <FileIcon className="w-4 h-4 text-gray-400" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate max-w-[220px]">{fileItem.name}</p>
+                        <p className="text-xs text-gray-500">{(fileItem.size / 1024).toFixed(2)} KB</p>
+                      </div>
+                    </div>
+                    {!isUploading && (
+                      <button 
+                        type="button" 
+                        onClick={() => removeFile(idx)} 
+                        className="p-1 hover:bg-white/10 rounded-full transition-all text-gray-500 hover:text-gray-300"
+                        title="Remove file"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <input 
+                id="file-input"
+                type="file" 
+                multiple
+                className="hidden" 
+                accept=".pdf,image/*,.csv,text/csv,.kml,.dwg"
+                onChange={onFileSelect}
+              />
             </div>
           )}
 
@@ -174,8 +235,8 @@ export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProp
           {status === 'uploading' && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-500">Uploading to project-assets...</span>
-                <span className="nums">{progress}%</span>
+                <span className="text-gray-400 truncate max-w-[280px]">{uploadProgressText || 'Uploading to project-assets...'}</span>
+                <span className="nums font-bold text-indigo-400">{progress}%</span>
               </div>
               <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
                 <div 
@@ -189,7 +250,7 @@ export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProp
           {status === 'success' && (
             <div className="flex items-center justify-center gap-2 text-green-500 py-2 animate-in fade-in slide-in-from-bottom-2">
               <CheckCircle2 className="w-5 h-5" />
-              <span className="text-sm font-medium">Upload Complete!</span>
+              <span className="text-sm font-medium">All Files Uploaded Successfully!</span>
             </div>
           )}
 
@@ -203,10 +264,16 @@ export function FileUploader({ projectId, open, onOpenChange }: FileUploaderProp
           {/* Action Button */}
           <button
             onClick={handleUpload}
-            disabled={!file || isUploading || status === 'success'}
+            disabled={files.length === 0 || isUploading || status === 'success'}
             className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-lg shadow-indigo-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:-translate-y-0.5 active:translate-y-0"
           >
-            {isUploading ? 'Uploading...' : status === 'success' ? 'Finished' : 'Start Upload'}
+            {isUploading 
+              ? 'Uploading...' 
+              : status === 'success' 
+                ? 'Finished' 
+                : files.length > 0 
+                  ? `Start Upload (${files.length} ${files.length === 1 ? 'file' : 'files'})` 
+                  : 'Select Files to Upload'}
           </button>
         </div>
       </DialogContent>

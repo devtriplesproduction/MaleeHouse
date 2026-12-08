@@ -128,11 +128,10 @@ export default function ProjectDocumentsTab({
 
   const activeFolder = FOLDERS.find((f: any) => f.id === activeFolderId);
   const isAdmin = userRole === 'admin';
-  const isEngineer = userRole === 'engineer';
 
   // Check upload permission for a folder
   const canUploadToFolder = (folder: FolderConfig) => {
-    return isAdmin || isEngineer || folder.allowedRoles.includes(userRole);
+    return isAdmin || folder.allowedRoles.includes(userRole);
   };
 
   // Filter files in the active folder
@@ -142,43 +141,57 @@ export default function ProjectDocumentsTab({
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     if (!activeFolder) return;
-    const file = event.target.files?.[0];
-    if (!file) return;
+    const selectedFiles = Array.from(event.target.files || []);
+    if (selectedFiles.length === 0) return;
 
     setIsUploading(true);
     setUploadProgress(10);
 
     try {
-      setUploadProgress(40);
-      const uploadResult = await uploadProjectFile(file, projectId);
-      setUploadProgress(70);
+      const newlyRegisteredFiles: any[] = [];
+      const total = selectedFiles.length;
 
-      const registerResult = await registerFileAction({
-        project_id: projectId,
-        category: activeFolder.defaultCategory as any,
-        file_name: uploadResult.fileName,
-        file_url: uploadResult.publicUrl,
-        mime_type: uploadResult.mimeType,
-        file_size: uploadResult.fileSize,
-        storage_bucket: 'project-assets',
-      });
+      for (let i = 0; i < total; i++) {
+        const file = selectedFiles[i];
+        setUploadProgress(Math.round(10 + ((i + 0.5) / total) * 80));
 
-      if (!registerResult.success) {
-        throw new Error(registerResult.error || 'Failed to register file in vault database');
+        const uploadResult = await uploadProjectFile(file, projectId);
+
+        const registerResult = await registerFileAction({
+          project_id: projectId,
+          category: activeFolder.defaultCategory as any,
+          file_name: uploadResult.fileName,
+          file_url: uploadResult.publicUrl,
+          mime_type: uploadResult.mimeType,
+          file_size: uploadResult.fileSize,
+          storage_bucket: 'project-assets',
+        });
+
+        if (!registerResult.success) {
+          throw new Error(registerResult.error || `Failed to register "${file.name}" in vault database`);
+        }
+
+        if (registerResult.data) {
+          newlyRegisteredFiles.push(registerResult.data);
+        }
+
+        setUploadProgress(Math.round(10 + ((i + 1) / total) * 80));
       }
 
       setUploadProgress(100);
       toast({
         title: 'Upload Successful',
-        description: `"${file.name}" uploaded to ${activeFolder.name}.`,
+        description: total === 1
+          ? `"${selectedFiles[0].name}" uploaded to ${activeFolder.name}.`
+          : `${total} files uploaded successfully to ${activeFolder.name}.`,
         variant: 'success'
       });
 
       setTimeout(() => {
         setIsUploading(false);
         setUploadProgress(0);
-        if (onUpdateFiles && registerResult.data) {
-          onUpdateFiles([registerResult.data, ...files]);
+        if (onUpdateFiles && newlyRegisteredFiles.length > 0) {
+          onUpdateFiles([...newlyRegisteredFiles, ...files]);
         }
       }, 600);
 
@@ -190,6 +203,8 @@ export default function ProjectDocumentsTab({
         description: err.message || 'File upload failed.',
         variant: 'error'
       });
+    } finally {
+      event.target.value = '';
     }
   };
 
@@ -316,9 +331,10 @@ export default function ProjectDocumentsTab({
 
               {activeFolder && canUploadToFolder(activeFolder) && !isUploading && (
                 <label className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-md shadow-indigo-600/20 transition-all flex items-center gap-1.5 cursor-pointer self-start sm:self-center">
-                  <Upload className="w-4 h-4" /> Upload Resource
+                  <Upload className="w-4 h-4" /> Upload Files
                   <input
                     type="file"
+                    multiple
                     className="hidden"
                     onChange={handleUpload}
                   />
