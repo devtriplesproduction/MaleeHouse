@@ -1,6 +1,6 @@
 {
   "name": "survey-workflow-management",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "main": "electron/main.js",
   "scripts": {
@@ -80,6 +80,7 @@
   "build": {
     "appId": "com.maleehouse.desktop",
     "productName": "MaleeHouse",
+    "icon": "electron/icon.png",
     "afterPack": "./scripts/after-pack.cjs",
     "files": [
       "electron/**/*",
@@ -121,7 +122,11 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "electron/icon.png"
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}"
     }
   }
 }

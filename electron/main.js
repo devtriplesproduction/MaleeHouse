@@ -275,12 +275,14 @@ async function createWindow() {
   const dataDir = loadDataDir();
   buildMenu(dataDir);
 
+  const iconPath = path.join(__dirname, 'icon.png');
   mainWindow = new BrowserWindow({
     width: 1366,
     height: 860,
     minWidth: 1024,
     minHeight: 700,
     title: 'MaleeHouse — Local Desktop',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
