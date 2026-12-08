@@ -80,6 +80,7 @@
   "build": {
     "appId": "com.maleehouse.desktop",
     "productName": "MaleeHouse",
+    "afterPack": "./scripts/after-pack.cjs",
     "files": [
       "electron/**/*",
       "package.json",
