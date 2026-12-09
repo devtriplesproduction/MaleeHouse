@@ -1,6 +1,6 @@
 {
   "name": "survey-workflow-management",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "main": "electron/main.js",
   "scripts": {
@@ -126,7 +126,8 @@
       "icon": "electron/icon.png"
     },
     "nsis": {
-      "artifactName": "${productName}-Setup-${version}.${ext}"
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "differentialPackage": true
     }
   }
 }

@@ -177,6 +177,8 @@ function buildMenu(dataDir) {
 function setupAutoUpdater() {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.disableDifferentialDownload = false;
+  autoUpdater.disableWebInstaller = true;
   let lastStatus = { status: 'idle' };
 
   const sendStatus = (payload) => {
